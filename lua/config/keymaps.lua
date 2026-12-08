@@ -155,8 +155,27 @@ local function search_visual_selection()
     vim.api.nvim_feedkeys(vim.keycode("<Esc>n"), "n", false)
 end
 
+-- Snacks asks only the language servers attached to the current buffer for
+-- workspace symbols, so from any other buffer (the empty one at startup, a
+-- Markdown file) it finds nothing. Fall back to every running server.
+local function search_symbols_from_any_buffer()
+    local lsp = require("snacks.picker.source.lsp")
+    if lsp.get_buffer_clients then
+        return
+    end
+    lsp.get_buffer_clients = lsp.get_clients
+    lsp.get_clients = function(buf, method)
+        local clients = lsp.get_buffer_clients(buf, method)
+        if method == "workspace/symbol" and #clients == 0 then
+            clients = vim.lsp.get_clients({ method = method })
+        end
+        return clients
+    end
+end
+
 -- Ctrl+P (Cmd+P on macOS) quick open: files plus workspace symbols
 local function quick_open()
+    search_symbols_from_any_buffer()
     Snacks.picker({
         title = "Search files and symbols",
         live = true,
@@ -237,7 +256,10 @@ map("n", "<leader>cx", function() Snacks.picker.diagnostics() end, { desc = "Dia
 
 -- LSP symbol/call pickers
 map("n", "<leader>csd", function() Snacks.picker.lsp_symbols() end, { desc = "Document symbols" })
-map("n", "<leader>csw", function() Snacks.picker.lsp_workspace_symbols() end, { desc = "Workspace symbols" })
+map("n", "<leader>csw", function()
+    search_symbols_from_any_buffer()
+    Snacks.picker.lsp_workspace_symbols()
+end, { desc = "Workspace symbols" })
 map("n", "<leader>csi", function() Snacks.picker.lsp_incoming_calls() end, { desc = "Incoming calls" })
 map("n", "<leader>cso", function() Snacks.picker.lsp_outgoing_calls() end, { desc = "Outgoing calls" })
 
