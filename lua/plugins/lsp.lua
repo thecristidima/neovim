@@ -7,12 +7,7 @@ return {
         },
         ft = { "lua", "json", "jsonc", "xml", "yaml" },
         config = function()
-            require("mason").setup({
-                registries = {
-                    "github:mason-org/mason-registry",
-                    "github:Crashdummyy/mason-registry",
-                },
-            })
+            require("mason").setup()
             require("mason-lspconfig").setup({
                 ensure_installed = { "lua_ls", "jsonls", "lemminx", "yamlls" },
             })

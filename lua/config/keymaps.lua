@@ -6,9 +6,22 @@ map({ "n", "x" }, "<Down>", "v:count == 0 ? 'gj' : 'j'", { desc = "Down", expr =
 map({ "n", "x" }, "k", "v:count == 0 ? 'gk' : 'k'", { desc = "Up", expr = true, silent = true })
 map({ "n", "x" }, "<Up>", "v:count == 0 ? 'gk' : 'k'", { desc = "Up", expr = true, silent = true })
 
--- Ctrl+left/right
-map({ "n", "v", "o" }, "<C-Left>", "b", { silent = true })
-map({ "n", "v", "o" }, "<C-Right>", "w", { silent = true })
+-- Jump by word with Ctrl+Left/Right, and with Option+Left/Right on macOS,
+-- where the system keeps the Ctrl combinations for switching Spaces.
+-- Ghostty sends Option+Left/Right as Alt+b / Alt+f, so those are mapped too.
+for _, key in ipairs({ "<C-Left>", "<M-Left>", "<M-b>" }) do
+    map({ "n", "v", "o" }, key, "b", { silent = true })
+end
+for _, key in ipairs({ "<C-Right>", "<M-Right>", "<M-f>" }) do
+    map({ "n", "v", "o" }, key, "w", { silent = true })
+end
+-- Insert mode already jumps by word on Ctrl+Left/Right; give Option the same
+for _, key in ipairs({ "<M-Left>", "<M-b>" }) do
+    map("i", key, "<S-Left>", { silent = true })
+end
+for _, key in ipairs({ "<M-Right>", "<M-f>" }) do
+    map("i", key, "<S-Right>", { silent = true })
+end
 
 -- Ctrl+up/down scrolls the buffer while keeping the cursor in place
 map("n", "<C-Up>", "<C-y>", { desc = "Scroll Up", silent = true })
@@ -25,6 +38,11 @@ map("n", "<Esc>", "<cmd>nohlsearch<cr>", { desc = "Clear search highlight", sile
 -- Mouse back/forward buttons navigate the jumplist
 map("n", "<X1Mouse>", "<C-o>", { desc = "Jump back" })
 map("n", "<X2Mouse>", "<C-i>", { desc = "Jump forward" })
+-- Cmd+[ / Cmd+] do the same on macOS: the usual Mac back/forward shortcut,
+-- and what Logitech's software can send for the mouse side buttons (by
+-- default it sends a swipe gesture, which never reaches a terminal).
+map("n", "<D-[>", "<C-o>", { desc = "Jump back" })
+map("n", "<D-]>", "<C-i>", { desc = "Jump forward" })
 
 -- Resize window using ctrl+meta+arrow keys
 map("n", "<C-M-Down>", "<cmd>resize +2<cr>", { desc = "Increase Window Height" })
@@ -52,22 +70,27 @@ map("i", "<A-Up>", "<esc><cmd>m .-2<cr>==gi", { desc = "Move Up" })
 map("v", "<A-Down>", ":<C-u>execute \"'<,'>move '>+\" . v:count1<cr>gv=gv", { desc = "Move Down" })
 map("v", "<A-Up>", ":<C-u>execute \"'<,'>move '<-\" . (v:count1 + 1)<cr>gv=gv", { desc = "Move Up" })
 
--- Ctrl+Backspace to delete word backwards
+-- Ctrl+Backspace (Option+Backspace on macOS) to delete word backwards
 map("i", "<C-BS>", "<C-w>", { desc = "Delete Word Backwards" })
 map("i", "<C-h>", "<C-w>", { desc = "Delete Word Backwards" })
+map("i", "<M-BS>", "<C-w>", { desc = "Delete Word Backwards" })
 
 -- Ctrl+Delete to delete word forwards (without copying)
 map("i", "<C-Del>", '<C-o>"_de', { desc = "Delete Word Forward" })
 
--- Ctrl+X to cut current line
-map("n", "<C-x>", "dd", { desc = "Cut current line" })
-map("i", "<C-x>", "<C-o>dd", { desc = "Cut current line" })
-map("x", "<C-x>", "d", { desc = "Cut selection" })
+-- Ctrl+X (Cmd+X on macOS) to cut current line
+for _, key in ipairs({ "<C-x>", "<D-x>" }) do
+    map("n", key, "dd", { desc = "Cut current line" })
+    map("i", key, "<C-o>dd", { desc = "Cut current line" })
+    map("x", key, "d", { desc = "Cut selection" })
+end
 
--- Ctrl+C to copy selection
-map("n", "<C-c>", "yy", { desc = "Copy line" })
-map("i", "<C-c>", "<C-o>yy", { desc = "Copy line" })
-map("v", "<C-c>", "y", { desc = "Copy selection" })
+-- Ctrl+C (Cmd+C on macOS) to copy selection
+for _, key in ipairs({ "<C-c>", "<D-c>" }) do
+    map("n", key, "yy", { desc = "Copy line" })
+    map("i", key, "<C-o>yy", { desc = "Copy line" })
+    map("v", key, "y", { desc = "Copy selection" })
+end
 
 -- Ctrl+V to paste
 -- Paste will place cursor before last character; the l moves it one place to the right to behave as expected
@@ -78,16 +101,27 @@ map("v", "<C-v>", '"_dP`]l', { desc = "Paste over selected text" }) -- This one 
 -- Undo in insert mode
 map("i", "<C-z>", "<C-o>u", { desc = "Undo" })
 
+-- Cmd+Z / Cmd+Shift+Z to undo / redo (macOS)
+map("n", "<D-z>", "u", { desc = "Undo" })
+map("i", "<D-z>", "<C-o>u", { desc = "Undo" })
+map("x", "<D-z>", "<esc>u", { desc = "Undo" })
+map("n", "<D-S-z>", "<C-r>", { desc = "Redo" })
+map("i", "<D-S-z>", "<C-o><C-r>", { desc = "Redo" })
+map("x", "<D-S-z>", "<esc><C-r>", { desc = "Redo" })
+
 -- Add undo break-points
 map("i", ",", ",<c-g>u")
 map("i", ".", ".<c-g>u")
 map("i", ";", ";<c-g>u")
 
--- Ctrl+S to save file
+-- Ctrl+S to save file; Cmd+S on macOS (<D-…> is the Cmd key, which the
+-- terminal has to pass through - Ghostty does for combinations it doesn't use)
 map({ "i", "x", "n", "s" }, "<C-s>", "<cmd>w<cr><esc>", { desc = "Save File" })
+map({ "i", "x", "n", "s" }, "<D-s>", "<cmd>w<cr><esc>", { desc = "Save File" })
 
--- Ctrl+Alt+S to save without formatting (see post_setup.lua)
+-- Ctrl+Alt+S (Cmd+Option+S on macOS) to save without formatting (see post_setup.lua)
 map({ "i", "x", "n", "s" }, "<C-M-s>", "<cmd>WriteNoFormat<cr><esc>", { desc = "Save without formatting" })
+map({ "i", "x", "n", "s" }, "<D-M-s>", "<cmd>WriteNoFormat<cr><esc>", { desc = "Save without formatting" })
 
 -- better indenting
 map("v", "<S-Tab>", "<gv")
@@ -121,8 +155,8 @@ local function search_visual_selection()
     vim.api.nvim_feedkeys(vim.keycode("<Esc>n"), "n", false)
 end
 
--- Ctrl+P quick open: files plus workspace symbols
-map({ "n", "i", "x" }, "<C-p>", function()
+-- Ctrl+P (Cmd+P on macOS) quick open: files plus workspace symbols
+local function quick_open()
     Snacks.picker({
         title = "Search files and symbols",
         live = true,
@@ -156,7 +190,9 @@ map({ "n", "i", "x" }, "<C-p>", function()
             frecency = true,
         },
     })
-end, { desc = "Search files and symbols" })
+end
+map({ "n", "i", "x" }, "<C-p>", quick_open, { desc = "Search files and symbols" })
+map({ "n", "i", "x" }, "<D-p>", quick_open, { desc = "Search files and symbols" })
 map("n", "<C-f>", "/", { desc = "Search current file" })
 map("i", "<C-f>", "<Esc>/", { desc = "Search current file" })
 map("x", "<C-f>", search_visual_selection, { desc = "Search selection" })
@@ -165,10 +201,13 @@ map("n", "<leader>ff", function() Snacks.picker.files() end, { desc = "Find file
 map("n", "<leader>fs", function() Snacks.picker.grep() end, { desc = "Search in all files" })
 map("n", "<leader>fk", function() Snacks.picker.keymaps() end, { desc = "Find keymaps" })
 
+-- Where the repositories live on each machine
+local git_root = IS_WINDOWS and "C:/git" or vim.fn.expand("~/Work/git")
+
 local favorite_paths = {
-    { name = "Studio",            path = "C:/git/Studio" },
-    { name = "Robot",             path = "C:/git/Studio/Robot" },
-    { name = "Integration Tests", path = "C:/git/Studio/Robot/IntegrationTests" },
+    { name = "Studio",            path = git_root .. "/Studio" },
+    { name = "Robot",             path = git_root .. "/Studio/Robot" },
+    { name = "Integration Tests", path = git_root .. "/Studio/Robot/IntegrationTests" },
 }
 
 map("n", "<leader>fp", function()
@@ -206,6 +245,10 @@ map("n", "<leader>cso", function() Snacks.picker.lsp_outgoing_calls() end, { des
 -- wraps the built-in gcc / gc so it's discoverable under <leader>c
 map("n", "<leader>cc", "gcc", { remap = true, desc = "Toggle comment" })
 map("x", "<leader>cc", "gc", { remap = true, desc = "Toggle comment" })
+-- Cmd+/ on macOS, also while typing
+map("n", "<D-/>", "gcc", { remap = true, desc = "Toggle comment" })
+map("x", "<D-/>", "gc", { remap = true, desc = "Toggle comment" })
+map("i", "<D-/>", "<cmd>normal gcc<cr>", { desc = "Toggle comment" })
 
 -- jump between uses of the symbol under the cursor (snacks words)
 map("n", "]]", function() Snacks.words.jump(vim.v.count1) end, { desc = "Next reference" })

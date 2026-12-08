@@ -95,6 +95,30 @@ vim.api.nvim_set_hl(0, "DiagnosticVirtualTextWarn", { link = "DiagnosticSignWarn
 vim.api.nvim_set_hl(0, "DiagnosticVirtualTextInfo", { link = "DiagnosticSignInfo" })
 vim.api.nvim_set_hl(0, "DiagnosticVirtualTextHint", { link = "DiagnosticSignHint" })
 
+-- Go to implementation the Visual Studio way: jump straight there when there
+-- is only one, otherwise pop up a list to pick from.
+local function goto_implementation()
+    Snacks.picker.lsp_implementations()
+end
+
+-- Cmd+Click on macOS. A terminal never tells the program that Cmd is down
+-- during a click (mouse reports only carry Shift, Option and Ctrl), so ask
+-- macOS itself. Only works when Neovim runs on the Mac whose keyboard is in
+-- use, i.e. not over SSH. Stays nil anywhere else.
+local cmd_key_held
+if vim.fn.has("mac") == 1 and jit then
+    pcall(function()
+        local ffi = require("ffi")
+        ffi.cdef("uint64_t CGEventSourceFlagsState(int32_t stateID);")
+        local core_graphics = ffi.load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+        local command_mask = 0x100000 -- kCGEventFlagMaskCommand
+        cmd_key_held = function()
+            local flags = tonumber(core_graphics.CGEventSourceFlagsState(0))
+            return require("bit").band(flags, command_mask) ~= 0
+        end
+    end)
+end
+
 vim.api.nvim_create_autocmd("LspAttach", {
     callback = function(ev)
         local nmap = function(keys, func, desc)
@@ -110,17 +134,28 @@ vim.api.nvim_create_autocmd("LspAttach", {
         end, "Code Action")
         nmap("<leader>cf", vim.lsp.buf.format, "Format Code")
         nmap("<leader>cgd", vim.lsp.buf.definition, "Go to Definition")
-        nmap("<leader>cgi", vim.lsp.buf.implementation, "Go to Implementation")
+        nmap("<leader>cgi", goto_implementation, "Go to Implementation")
         nmap("<leader>cgr", vim.lsp.buf.references, "Go to References")
         nmap("<leader>cD", vim.lsp.buf.hover, "Show symbol documentation")
         -- Parameter info, Visual Studio's Ctrl+Shift+Space. Neovim's own default
         -- for this is Ctrl-S in insert mode, which is taken by save. Windows
         -- Terminal needs a sendInput entry for "[32;6u" to deliver it,
         -- the same trick as Ctrl+Space in nvim-cmp.lua.
-        vim.keymap.set({ "i", "n" }, "<C-S-Space>", vim.lsp.buf.signature_help,
-            { buffer = ev.buf, desc = "LSP: Parameter info" })
-        nmap("<S-F12>", vim.lsp.buf.references, "Find All References")
-        nmap("<C-F12>", vim.lsp.buf.implementation, "Go to Implementation")
+        -- Cmd+Shift+Space is the macOS version.
+        for _, key in ipairs({ "<C-S-Space>", "<D-S-Space>" }) do
+            vim.keymap.set({ "i", "n" }, key, vim.lsp.buf.signature_help,
+                { buffer = ev.buf, desc = "LSP: Parameter info" })
+        end
+        nmap("<F12>", vim.lsp.buf.definition, "Go to Definition")
+        -- Terminals on macOS/Linux report Shift+F12 as <F24> and Ctrl+F12 as <F36>
+        for _, key in ipairs({ "<S-F12>", "<F24>" }) do
+            nmap(key, vim.lsp.buf.references, "Find All References")
+        end
+        -- Cmd+F12 is the macOS version.
+        for _, key in ipairs({ "<C-F12>", "<F36>", "<D-F12>" }) do
+            nmap(key, goto_implementation, "Go to Implementation")
+        end
+        -- Ctrl+Click goes to the definition, as in Visual Studio
         nmap("<C-LeftMouse>", function()
             local pos = vim.fn.getmousepos()
             if pos.winid == 0 or pos.line == 0 then
@@ -129,8 +164,15 @@ vim.api.nvim_create_autocmd("LspAttach", {
 
             vim.api.nvim_set_current_win(pos.winid)
             vim.api.nvim_win_set_cursor(pos.winid, { pos.line, pos.column - 1 })
-            vim.lsp.buf.implementation()
-        end, "Go to Implementation")
+            vim.lsp.buf.definition()
+        end, "Go to Definition")
+        -- Cmd+Click is the macOS version: the click does what it always does,
+        -- and the jump is added when Cmd is down.
+        if cmd_key_held then
+            vim.keymap.set("n", "<LeftMouse>", function()
+                return cmd_key_held() and "<LeftMouse><Cmd>lua vim.lsp.buf.definition()<CR>" or "<LeftMouse>"
+            end, { buffer = ev.buf, expr = true, desc = "LSP: Go to Definition (Cmd+Click)" })
+        end
 
         local client = vim.lsp.get_client_by_id(ev.data.client_id)
         if client and client.name == "easy_dotnet" then
@@ -146,12 +188,24 @@ vim.api.nvim_create_autocmd("LspAttach", {
                     vim.notify("No Dotnet solution selected", vim.log.levels.WARN, { title = "Dotnet solution" })
                 end
             end, "Dotnet: Show Solution")
+            -- --interactive lets the NuGet feed ask for a sign-in code. These run in a
+            -- terminal (not the quickfix variant) so that prompt stays visible.
+            nmap("<leader>cRb", "<cmd>Dotnet build solution --interactive<cr>", "Dotnet: Build Solution")
+            nmap("<leader>cRB", "<cmd>Dotnet build solution --no-incremental --interactive<cr>",
+                "Dotnet: Rebuild Solution")
+            nmap("<leader>cRc", "<cmd>Dotnet clean<cr>", "Dotnet: Clean")
         end
     end,
 })
 
+-- Keep the two "Go to" entries together at the top of the right-click menu.
+-- Entries sort by priority (500 by default), then by creation order, so the
+-- built-in "Go to definition" is re-created with a lower number to let
+-- "Go to implementation" sit right below it.
 vim.cmd([[
-    anoremenu PopUp.Go\ to\ implementation <Cmd>lua vim.lsp.buf.implementation()<CR>
+    silent! aunmenu PopUp.Go\ to\ definition
+    anoremenu 500.100 PopUp.Go\ to\ definition <Cmd>lua vim.lsp.buf.definition()<CR>
+    anoremenu 500.110 PopUp.Go\ to\ implementation <Cmd>lua Snacks.picker.lsp_implementations()<CR>
     amenu disable PopUp.Go\ to\ implementation
 ]])
 
